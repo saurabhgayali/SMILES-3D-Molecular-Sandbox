@@ -100,7 +100,7 @@
         }
     </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col overflow-x-hidden">
+<body class="bg-slate-950 text-slate-100 h-screen flex flex-col overflow-hidden">
 
     <!-- Header -->
     <header class="bg-slate-900 border-b border-slate-800 px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-4 z-10 shrink-0">
@@ -129,10 +129,10 @@
     </header>
 
     <!-- Main Workspace -->
-    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden h-full">
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden min-h-0">
         
         <!-- Left Panel: Controls (SMILES entry, styles, stats, uploads) -->
-        <section class="lg:col-span-4 bg-slate-900/90 border-r border-slate-800 p-6 overflow-y-auto flex flex-col gap-6 select-none max-h-screen lg:max-h-none">
+        <section class="lg:col-span-4 bg-slate-900/90 border-r border-slate-800 p-6 overflow-y-auto flex flex-col gap-6 select-none h-full">
             
             <!-- SMILES Input Section -->
             <div class="flex flex-col gap-2">
@@ -291,7 +291,7 @@
         </section>
 
         <!-- Right Panel: Interactive 3D Viewer & Exports -->
-        <section class="lg:col-span-8 flex flex-col relative bg-slate-950 h-[60vh] lg:h-full min-h-[400px]">
+        <section class="lg:col-span-8 flex flex-col relative bg-slate-950 h-full min-h-0">
             
             <!-- Canvas Viewer Container -->
             <div id="viewport-container" class="w-full flex-1 relative bg-radial-gradient">
