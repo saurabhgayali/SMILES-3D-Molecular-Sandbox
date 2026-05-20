@@ -1,0 +1,1488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Molecular Visualization Sandbox</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Three.js Core -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Three.js Orbit Controls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Three.js GLTF Exporter -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        
+        /* Custom scrollbar for modern feel */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+
+        /* Atom CSS Spinner Logo */
+        .atom-spinner {
+            position: relative;
+            width: 90px;
+            height: 90px;
+        }
+        .nucleus {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 16px; height: 16px;
+            background-color: #3b82f6;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 15px #3b82f6, 0 0 30px #2563eb;
+        }
+        .electron {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            border: 2px solid rgba(59, 130, 246, 0.4);
+            border-radius: 50%;
+        }
+        .electron::before {
+            content: '';
+            position: absolute;
+            top: 50%; left: -5px;
+            width: 10px; height: 10px;
+            background-color: #60a5fa;
+            border-radius: 50%;
+            box-shadow: 0 0 12px #60a5fa, 0 0 4px #2563eb;
+        }
+        .electron-1 {
+            transform: rotateX(70deg) rotateY(15deg);
+            animation: orbit1 1.8s linear infinite;
+        }
+        .electron-2 {
+            transform: rotateX(70deg) rotateY(135deg);
+            animation: orbit2 1.8s linear infinite;
+        }
+        .electron-3 {
+            transform: rotateX(15deg) rotateY(70deg);
+            animation: orbit3 1.8s linear infinite;
+        }
+        @keyframes orbit1 {
+            to { transform: rotateX(70deg) rotateY(15deg) rotateZ(360deg); }
+        }
+        @keyframes orbit2 {
+            to { transform: rotateX(70deg) rotateY(135deg) rotateZ(360deg); }
+        }
+        @keyframes orbit3 {
+            to { transform: rotateX(15deg) rotateY(70deg) rotateZ(360deg); }
+        }
+
+        /* Glassmorphism for floating overlays */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col overflow-x-hidden">
+
+    <!-- Header -->
+    <header class="bg-slate-900 border-b border-slate-800 px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-4 z-10 shrink-0">
+        <div class="flex items-center gap-3">
+            <div class="p-2.5 bg-gradient-to-tr from-blue-600 to-indigo-600 rounded-xl shadow-lg shadow-indigo-950/40">
+                <i class="fa-solid fa-vials text-xl text-white"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-extrabold tracking-tight bg-gradient-to-r from-blue-400 via-indigo-200 to-teal-400 bg-clip-text text-transparent">
+                    SMILES 3D Molecular Sandbox
+                </h1>
+                <p class="text-xs text-slate-400">Interactive Molecule Conformer Generator & 3D Exporter</p>
+            </div>
+        </div>
+        
+        <!-- Live Status / Version Badge -->
+        <div class="flex items-center gap-3">
+            <span class="flex h-2.5 w-2.5 relative">
+                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+            </span>
+            <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300">
+                Client-Side Engine Active
+            </span>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden h-full">
+        
+        <!-- Left Panel: Controls (SMILES entry, styles, stats, uploads) -->
+        <section class="lg:col-span-4 bg-slate-900/90 border-r border-slate-800 p-6 overflow-y-auto flex flex-col gap-6 select-none max-h-screen lg:max-h-none">
+            
+            <!-- SMILES Input Section -->
+            <div class="flex flex-col gap-2">
+                <div class="flex items-center justify-between">
+                    <label for="smiles-input" class="text-sm font-bold text-slate-200 flex items-center gap-2">
+                        <i class="fa-solid fa-keyboard text-blue-400"></i> Enter SMILES String
+                    </label>
+                    <button onclick="clearSmilesInput()" class="text-xs text-slate-400 hover:text-red-400 transition-colors">
+                        <i class="fa-solid fa-eraser mr-1"></i> Clear
+                    </button>
+                </div>
+                <div class="relative">
+                    <textarea id="smiles-input" rows="2" 
+                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all resize-none placeholder-slate-600"
+                        placeholder="e.g. CC(=O)OC1=CC=CC=C1C(=O)O"></textarea>
+                </div>
+                <button id="btn-generate" onclick="generateFromSMILES()" 
+                    class="w-full py-3.5 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:from-blue-700 active:to-indigo-700 text-white font-bold rounded-xl transition-all shadow-lg shadow-blue-950/20 flex items-center justify-center gap-2 tracking-wide transform hover:-translate-y-0.5 active:translate-y-0">
+                    <i class="fa-solid fa-cube text-lg"></i> Generate 3D Model
+                </button>
+            </div>
+
+            <!-- Predefined Presets -->
+            <div class="flex flex-col gap-2.5">
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                    <i class="fa-solid fa-flask text-indigo-400"></i> Preset Compounds
+                </h3>
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="loadPreset('O', 'Water')" class="py-1.5 px-2 bg-slate-950/60 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 rounded-lg text-xs transition-all text-slate-300 flex flex-col items-center gap-0.5">
+                        <span class="font-bold text-blue-400">Water</span>
+                        <span class="text-[10px] text-slate-500">H₂O</span>
+                    </button>
+                    <button onclick="loadPreset('CCO', 'Ethanol')" class="py-1.5 px-2 bg-slate-950/60 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 rounded-lg text-xs transition-all text-slate-300 flex flex-col items-center gap-0.5">
+                        <span class="font-bold text-blue-400">Ethanol</span>
+                        <span class="text-[10px] text-slate-500">C₂H₆O</span>
+                    </button>
+                    <button onclick="loadPreset('C1=CC=CC=C1', 'Benzene')" class="py-1.5 px-2 bg-slate-950/60 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 rounded-lg text-xs transition-all text-slate-300 flex flex-col items-center gap-0.5">
+                        <span class="font-bold text-blue-400">Benzene</span>
+                        <span class="text-[10px] text-slate-500">C₆H₆</span>
+                    </button>
+                    <button onclick="loadPreset('CC(=O)OC1=CC=CC=C1C(=O)O', 'Aspirin')" class="py-1.5 px-2 bg-slate-950/60 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 rounded-lg text-xs transition-all text-slate-300 flex flex-col items-center gap-0.5">
+                        <span class="font-bold text-indigo-400">Aspirin</span>
+                        <span class="text-[10px] text-slate-500">C₉H₈O₄</span>
+                    </button>
+                    <button onclick="loadPreset('CN1C(=O)C2=C(N=CN2C)N(C)C1=O', 'Caffeine')" class="py-1.5 px-2 bg-slate-950/60 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 rounded-lg text-xs transition-all text-slate-300 flex flex-col items-center gap-0.5">
+                        <span class="font-bold text-indigo-400">Caffeine</span>
+                        <span class="text-[10px] text-slate-500">C₈H₁₀N₄O₂</span>
+                    </button>
+                    <button onclick="loadPreset('C(C1C(C(C(C(O1)O)O)O)O)O', 'Glucose')" class="py-1.5 px-2 bg-slate-950/60 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 rounded-lg text-xs transition-all text-slate-300 flex flex-col items-center gap-0.5">
+                        <span class="font-bold text-indigo-400">Glucose</span>
+                        <span class="text-[10px] text-slate-500">C₆H₁₂O₆</span>
+                    </button>
+                    <button onclick="loadPreset('CC1CCC(C(C1)O)C(C)C', 'Menthol')" class="py-1.5 px-2 bg-slate-950/60 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 rounded-lg text-xs transition-all text-slate-300 flex flex-col items-center gap-0.5">
+                        <span class="font-bold text-teal-400">Menthol</span>
+                        <span class="text-[10px] text-slate-500">C₁₀H₂₀O</span>
+                    </button>
+                    <button onclick="loadPreset('CC(C)/C=C/CCCCC(=O)NCC1=CC(=C(C=C1)O)OC', 'Capsaicin')" class="py-1.5 px-2 bg-slate-950/60 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 rounded-lg text-xs transition-all text-slate-300 flex flex-col items-center gap-0.5">
+                        <span class="font-bold text-teal-400">Capsaicin</span>
+                        <span class="text-[10px] text-slate-500">C₁₈H₂₇NO₃</span>
+                    </button>
+                    <button onclick="loadPreset('CC1=C(C=C(C=C1[N+](=O)[O-])[N+](=O)[O-])[N+](=O)[O-]', 'TNT')" class="py-1.5 px-2 bg-slate-950/60 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 rounded-lg text-xs transition-all text-slate-300 flex flex-col items-center gap-0.5">
+                        <span class="font-bold text-red-400">TNT</span>
+                        <span class="text-[10px] text-slate-500">C₇H₅N₃O₆</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Representation Style -->
+            <div class="flex flex-col gap-2.5">
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                    <i class="fa-solid fa-bezier-curve text-teal-400"></i> Visualization Style
+                </h3>
+                <div class="grid grid-cols-2 gap-2">
+                    <!-- Ball & Stick -->
+                    <button id="style-ballstick" onclick="setRepresentationStyle('ballstick')" 
+                        class="p-3 bg-slate-950/80 border-2 border-blue-500/80 rounded-xl text-left hover:bg-slate-800 transition-all flex flex-col gap-1.5 group">
+                        <span class="p-1.5 bg-blue-500/10 rounded-lg w-fit text-blue-400 group-hover:bg-blue-500/20 transition-all">
+                            <i class="fa-solid fa-circle-nodes"></i>
+                        </span>
+                        <span class="text-xs font-bold text-slate-200">Ball & Stick</span>
+                    </button>
+                    <!-- Spacefill (CPK) -->
+                    <button id="style-spacefill" onclick="setRepresentationStyle('spacefill')" 
+                        class="p-3 bg-slate-950/40 border border-slate-800 rounded-xl text-left hover:bg-slate-800 transition-all flex flex-col gap-1.5 group">
+                        <span class="p-1.5 bg-slate-800 rounded-lg w-fit text-slate-400 group-hover:bg-slate-700 transition-all">
+                            <i class="fa-solid fa-circle text-xs"></i>
+                        </span>
+                        <span class="text-xs font-bold text-slate-400 group-hover:text-slate-200">Spacefill (CPK)</span>
+                    </button>
+                    <!-- Molecular Surface -->
+                    <button id="style-surface" onclick="setRepresentationStyle('surface')" 
+                        class="p-3 bg-slate-950/40 border border-slate-800 rounded-xl text-left hover:bg-slate-800 transition-all flex flex-col gap-1.5 group">
+                        <span class="p-1.5 bg-slate-800 rounded-lg w-fit text-slate-400 group-hover:bg-slate-700 transition-all">
+                            <i class="fa-solid fa-globe"></i>
+                        </span>
+                        <span class="text-xs font-bold text-slate-400 group-hover:text-slate-200">Glass Surface</span>
+                    </button>
+                    <!-- Sticks -->
+                    <button id="style-stick" onclick="setRepresentationStyle('stick')" 
+                        class="p-3 bg-slate-950/40 border border-slate-800 rounded-xl text-left hover:bg-slate-800 transition-all flex flex-col gap-1.5 group">
+                        <span class="p-1.5 bg-slate-800 rounded-lg w-fit text-slate-400 group-hover:bg-slate-700 transition-all">
+                            <i class="fa-solid fa-lines-leaning"></i>
+                        </span>
+                        <span class="text-xs font-bold text-slate-400 group-hover:text-slate-200">Sticks</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Coordinate File Upload -->
+            <div class="flex flex-col gap-2.5">
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                    <i class="fa-solid fa-file-arrow-up text-amber-400"></i> Import Coordinates File
+                </h3>
+                <div id="dropzone" class="border-2 border-dashed border-slate-800 hover:border-blue-500/50 rounded-xl p-4 bg-slate-950/40 hover:bg-slate-950/80 transition-all text-center cursor-pointer group relative">
+                    <input type="file" id="file-input" accept=".sdf,.pdb" class="absolute inset-0 opacity-0 cursor-pointer">
+                    <i class="fa-solid fa-cloud-arrow-up text-2xl text-slate-500 group-hover:text-blue-400 transition-all mb-2"></i>
+                    <p class="text-xs font-medium text-slate-300">Drag & Drop or <span class="text-blue-400 group-hover:underline">Browse</span></p>
+                    <p class="text-[10px] text-slate-500 mt-1">Accepts structure models (.SDF, .PDB)</p>
+                </div>
+            </div>
+
+            <!-- Molecular Properties Panel -->
+            <div id="properties-panel" class="bg-slate-950/80 rounded-xl border border-slate-800 p-4 flex flex-col gap-3 mt-auto shrink-0">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <span class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <i class="fa-solid fa-circle-info text-blue-400"></i> Compound Data
+                    </span>
+                    <button onclick="copyPropertiesToClipboard()" class="text-[11px] text-slate-500 hover:text-slate-300" title="Copy Molecular Data">
+                        <i class="fa-regular fa-copy"></i> Copy
+                    </button>
+                </div>
+                <div class="grid grid-cols-2 gap-y-3 gap-x-2 text-xs">
+                    <div>
+                        <span class="text-slate-500 block mb-0.5">Common Name</span>
+                        <span id="prop-name" class="font-semibold text-slate-200 break-words">-</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-500 block mb-0.5">Formula</span>
+                        <span id="prop-formula" class="font-semibold text-slate-200">-</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-500 block mb-0.5">Molecular Weight</span>
+                        <span id="prop-weight" class="font-semibold text-slate-200">-</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-500 block mb-0.5">PubChem CID</span>
+                        <span id="prop-cid" class="font-semibold text-blue-400">-</span>
+                    </div>
+                    <div class="col-span-2">
+                        <span class="text-slate-500 block mb-0.5">IUPAC Name</span>
+                        <span id="prop-iupac" class="font-medium text-slate-300 leading-relaxed text-[11px] break-all">-</span>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Right Panel: Interactive 3D Viewer & Exports -->
+        <section class="lg:col-span-8 flex flex-col relative bg-slate-950 h-[60vh] lg:h-full min-h-[400px]">
+            
+            <!-- Canvas Viewer Container -->
+            <div id="viewport-container" class="w-full flex-1 relative bg-radial-gradient">
+                <div id="canvas-placeholder" class="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
+                    <p class="text-slate-500 text-sm flex items-center gap-2">
+                        <i class="fa-solid fa-compass-drafting animate-pulse"></i> Preparing viewport environment...
+                    </p>
+                </div>
+                
+                <!-- Floating Control Panel Over Canvas -->
+                <div class="absolute top-4 left-4 flex flex-col gap-2 z-10 pointer-events-auto">
+                    <!-- Rotation Lock -->
+                    <button id="btn-spin" onclick="toggleSpin()" class="glass-panel hover:bg-slate-800 text-slate-300 hover:text-white px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-lg transition-all border border-slate-800">
+                        <i class="fa-solid fa-rotate animate-spin" id="spin-icon"></i>
+                        <span>Auto-Rotate: <span id="spin-status" class="text-blue-400">ON</span></span>
+                    </button>
+                    <!-- Hydrogens Toggle -->
+                    <button id="btn-hydrogens" onclick="toggleHydrogens()" class="glass-panel hover:bg-slate-800 text-slate-300 hover:text-white px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-lg transition-all border border-slate-800">
+                        <i class="fa-solid fa-circle-dot text-slate-400" id="h-icon"></i>
+                        <span>Hydrogen Atoms: <span id="h-status" class="text-blue-400">SHOW</span></span>
+                    </button>
+                </div>
+
+                <!-- Floating Color Legend -->
+                <div class="absolute bottom-4 left-4 glass-panel border border-slate-800/80 rounded-xl px-4 py-3 max-w-[280px] z-10 hidden sm:block pointer-events-auto">
+                    <h4 class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 flex items-center gap-1.5">
+                        <i class="fa-solid fa-palette"></i> Atom Color Code
+                    </h4>
+                    <div id="legend-grid" class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-slate-300">
+                        <!-- Filled Dynamically -->
+                    </div>
+                </div>
+
+                <!-- ThreeJS Canvas will be injected here -->
+                <div id="canvas-target" class="w-full h-full"></div>
+            </div>
+
+            <!-- Export Panel at the bottom of the viewer -->
+            <div class="bg-slate-900 border-t border-slate-800 px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-4 z-10 shrink-0 select-none">
+                <div class="text-xs text-slate-400 flex items-center gap-4">
+                    <span>Atoms: <strong id="val-atoms" class="text-slate-200">-</strong></span>
+                    <span>Bonds: <strong id="val-bonds" class="text-slate-200">-</strong></span>
+                    <span class="hidden md:inline">Renderer: <strong class="text-teal-400">ThreeJS WebGL</strong></span>
+                </div>
+                
+                <div class="flex items-center gap-2.5 w-full sm:w-auto">
+                    <!-- Export GLB -->
+                    <button onclick="exportToGLB()" class="flex-1 sm:flex-none py-2 px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-emerald-950/20 flex items-center justify-center gap-2 hover:-translate-y-0.5 active:translate-y-0">
+                        <i class="fa-solid fa-cube text-sm"></i> Export GLB (3D)
+                    </button>
+                    <!-- Export PDB -->
+                    <button onclick="exportToPDB()" class="flex-1 sm:flex-none py-2 px-4 bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold rounded-xl border border-slate-700 transition-all flex items-center justify-center gap-2 hover:-translate-y-0.5 active:translate-y-0">
+                        <i class="fa-solid fa-download text-sm"></i> Export PDB
+                    </button>
+                    <!-- Export SDF -->
+                    <button onclick="exportToSDF()" class="flex-1 sm:flex-none py-2 px-4 bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold rounded-xl border border-slate-700 transition-all flex items-center justify-center gap-2 hover:-translate-y-0.5 active:translate-y-0">
+                        <i class="fa-solid fa-download text-sm"></i> Export SDF
+                    </button>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- Custom Spinning Loading Modal overlay -->
+    <div id="loader-overlay" class="fixed inset-0 bg-slate-950/90 z-50 flex flex-col items-center justify-center gap-6 hidden transition-all duration-300">
+        <div class="atom-spinner">
+            <div class="nucleus"></div>
+            <div class="electron electron-1"></div>
+            <div class="electron electron-2"></div>
+            <div class="electron electron-3"></div>
+        </div>
+        <div class="text-center">
+            <h3 id="loader-title" class="text-lg font-bold text-white tracking-wide">Synthesizing Conformer...</h3>
+            <p id="loader-subtitle" class="text-xs text-slate-400 mt-1 max-w-sm px-4">Contacting database clusters to retrieve structural 3D parameters...</p>
+        </div>
+    </div>
+
+    <!-- Floating Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-6 right-6 flex flex-col gap-2.5 z-50 max-w-sm pointer-events-none"></div>
+
+    <!-- JavaScript Section -->
+    <script>
+        // --- Globals ---
+        let scene, camera, renderer, controls;
+        let moleculeGroup; // Holds all atomic spheres and bond cylinders
+        let currentAtoms = [];
+        let currentBonds = [];
+        let loadedSdfRaw = ""; // Stores the original fetched SDF text
+        let currentModelName = "Aspirin";
+        let isSpinning = true;
+        let showHydrogens = true;
+        let currentStyle = 'ballstick'; // Options: 'ballstick', 'spacefill', 'surface', 'stick'
+        
+        // Element Configuration: Colors (CPK Standard) and Covalent Radii (for auto-bonds) / VdW Radii
+        const elementConfigs = {
+            H:  { color: 0xFFFFFF, covRadius: 0.31, vdwRadius: 1.20, name: "Hydrogen" },
+            C:  { color: 0x333333, covRadius: 0.76, vdwRadius: 1.70, name: "Carbon" },
+            N:  { color: 0x2563EB, covRadius: 0.71, vdwRadius: 1.55, name: "Nitrogen" },
+            O:  { color: 0xDC2626, covRadius: 0.66, vdwRadius: 1.52, name: "Oxygen" },
+            F:  { color: 0x10B981, covRadius: 0.57, vdwRadius: 1.47, name: "Fluorine" },
+            Cl: { color: 0x059669, covRadius: 1.02, vdwRadius: 1.75, name: "Chlorine" },
+            Br: { color: 0x991B1B, covRadius: 1.20, vdwRadius: 1.85, name: "Bromine" },
+            I:  { color: 0x7C3AED, covRadius: 1.39, vdwRadius: 1.98, name: "Iodine" },
+            P:  { color: 0xEA580C, covRadius: 1.07, vdwRadius: 1.80, name: "Phosphorus" },
+            S:  { color: 0xEAB308, covRadius: 1.05, vdwRadius: 1.80, name: "Sulfur" },
+            Fe: { color: 0xD97706, covRadius: 1.17, vdwRadius: 1.95, name: "Iron" },
+            Na: { color: 0x4F46E5, covRadius: 1.54, vdwRadius: 2.27, name: "Sodium" },
+            K:  { color: 0x8B5CF6, covRadius: 1.96, vdwRadius: 2.75, name: "Potassium" },
+            _D: { color: 0x0D9488, covRadius: 0.80, vdwRadius: 1.70, name: "Other" } // Default fallback
+        };
+
+        // --- Core Entry ---
+        window.onload = function() {
+            initThree();
+            setupInteractions();
+            // Start with a beautiful preset
+            loadPreset('CC(=O)OC1=CC=CC=C1C(=O)O', 'Aspirin');
+        };
+
+        // --- ThreeJS Init ---
+        function initThree() {
+            const container = document.getElementById('viewport-container');
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+
+            // Setup Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x020617); // Sleek deep space dark blue
+
+            // Setup Camera
+            camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
+            camera.position.set(0, 0, 15);
+
+            // Setup WebGL Renderer with high fidelity defaults
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            renderer.setSize(width, height);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.getElementById('canvas-target').appendChild(renderer.domElement);
+
+            // Hide preparing placeholder
+            document.getElementById('canvas-placeholder').classList.add('hidden');
+
+            // Setup Group
+            moleculeGroup = new THREE.Group();
+            scene.add(moleculeGroup);
+
+            // Setup OrbitControls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.maxDistance = 150;
+            controls.minDistance = 2;
+
+            // Setup Lights for dramatic depth
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
+            scene.add(ambientLight);
+
+            // Primary Key Light (with shadow support)
+            const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.75);
+            dirLight1.position.set(10, 15, 10);
+            dirLight1.castShadow = true;
+            dirLight1.shadow.mapSize.width = 1024;
+            dirLight1.shadow.mapSize.height = 1024;
+            dirLight1.shadow.camera.near = 0.5;
+            dirLight1.shadow.camera.far = 40;
+            const d = 10;
+            dirLight1.shadow.camera.left = -d;
+            dirLight1.shadow.camera.right = d;
+            dirLight1.shadow.camera.top = d;
+            dirLight1.shadow.camera.bottom = -d;
+            scene.add(dirLight1);
+
+            // Soft Rim/Fill Light (brings out colors and shadows from behind)
+            const dirLight2 = new THREE.DirectionalLight(0xabc3f0, 0.35); // Cool blue-ish backlight
+            dirLight2.position.set(-10, -10, -10);
+            scene.add(dirLight2);
+
+            // Accent light on camera path
+            const camPointLight = new THREE.PointLight(0xffffff, 0.25, 100);
+            camera.add(camPointLight);
+            scene.add(camera);
+
+            // Coordinate Axis Helper (placed dynamically in scene space)
+            const axesHelper = new THREE.AxesHelper(3);
+            axesHelper.position.set(-5, -5, -5);
+            scene.add(axesHelper);
+
+            // Resize Observer
+            window.addEventListener('resize', onWindowResize);
+
+            // Kick off standard render loop
+            animate();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (isSpinning && moleculeGroup) {
+                moleculeGroup.rotation.y += 0.005;
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('viewport-container');
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(width, height);
+        }
+
+        // --- STREAMING_CHUNK:Implementing molecular parsers for SDF and PDB formats... ---
+        // Parses SDF conformer text to atomic coordinates and bond records
+        function parseSDF(sdfText) {
+            const lines = sdfText.split('\n');
+            let atomCount = 0;
+            let bondCount = 0;
+            let countsLineIndex = -1;
+
+            // Locate Counts Line (V2000 or V3000 indicator is typical)
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                if (line.includes('V2000') || line.includes('V3000')) {
+                    countsLineIndex = i;
+                    break;
+                }
+            }
+
+            if (countsLineIndex === -1) {
+                // Heuristic fallback: Line index 3 is typically the counts line in classic SDFs
+                countsLineIndex = 3;
+            }
+
+            const countsLine = lines[countsLineIndex];
+            atomCount = parseInt(countsLine.substring(0, 3).trim());
+            bondCount = parseInt(countsLine.substring(3, 6).trim());
+
+            if (isNaN(atomCount) || atomCount <= 0) {
+                throw new Error("Invalid structure format: Cannot find molecule dimensions");
+            }
+
+            const parsedAtoms = [];
+            // Parse Atoms
+            for (let i = 0; i < atomCount; i++) {
+                const lineIndex = countsLineIndex + 1 + i;
+                if (lineIndex >= lines.length) break;
+                const line = lines[lineIndex].trim();
+                const tokens = line.split(/\s+/);
+
+                if (tokens.length >= 4) {
+                    parsedAtoms.push({
+                        id: i,
+                        x: parseFloat(tokens[0]),
+                        y: parseFloat(tokens[1]),
+                        z: parseFloat(tokens[2]),
+                        symbol: tokens[3].charAt(0).toUpperCase() + tokens[3].slice(1).toLowerCase() // Normalize format (e.g., CL -> Cl)
+                    });
+                }
+            }
+
+            // Parse Bonds
+            const parsedBonds = [];
+            for (let i = 0; i < bondCount; i++) {
+                const lineIndex = countsLineIndex + 1 + atomCount + i;
+                if (lineIndex >= lines.length) break;
+                const line = lines[lineIndex].trim();
+                const tokens = line.split(/\s+/);
+
+                if (tokens.length >= 3) {
+                    parsedBonds.push({
+                        source: parseInt(tokens[0]) - 1, // Convert 1-based index to 0-based
+                        target: parseInt(tokens[1]) - 1,
+                        type: parseInt(tokens[2])       // Bond order (1=single, 2=double, 3=triple, etc.)
+                    });
+                }
+            }
+
+            return { atoms: parsedAtoms, bonds: parsedBonds };
+        }
+
+        // Parses PDB coordinate text 
+        function parsePDB(pdbText) {
+            const lines = pdbText.split('\n');
+            const parsedAtoms = [];
+            const parsedBonds = [];
+            const atomIndexMap = {}; // Maps 1-based PDB atom serials to our 0-based internal indexes
+            let internalIdx = 0;
+
+            for (const line of lines) {
+                if (line.startsWith('ATOM  ') || line.startsWith('HETATM')) {
+                    const serial = parseInt(line.substring(6, 11).trim());
+                    const x = parseFloat(line.substring(30, 38).trim());
+                    const y = parseFloat(line.substring(38, 46).trim());
+                    const z = parseFloat(line.substring(46, 54).trim());
+                    
+                    // Element identification
+                    let symbol = line.substring(76, 78).trim();
+                    if (!symbol) {
+                        symbol = line.substring(12, 16).trim();
+                        // Strip out isotope indicators/numbers
+                        symbol = symbol.replace(/[0-9]/g, '');
+                    }
+                    if (symbol.length > 0) {
+                        symbol = symbol.charAt(0).toUpperCase() + symbol.slice(1).toLowerCase();
+                    }
+
+                    if (!isNaN(x) && !isNaN(y) && !isNaN(z)) {
+                        parsedAtoms.push({ id: internalIdx, x, y, z, symbol });
+                        atomIndexMap[serial] = internalIdx;
+                        internalIdx++;
+                    }
+                } else if (line.startsWith('CONECT')) {
+                    const tokens = line.trim().split(/\s+/);
+                    const sourceSerial = parseInt(tokens[1]);
+                    const sourceIdx = atomIndexMap[sourceSerial];
+
+                    if (sourceIdx !== undefined) {
+                        for (let j = 2; j < tokens.length; j++) {
+                            const targetSerial = parseInt(tokens[j]);
+                            const targetIdx = atomIndexMap[targetSerial];
+
+                            if (targetIdx !== undefined && targetIdx > sourceIdx) {
+                                // Ensure duplicate connection records are filtered out
+                                const alreadyConnected = parsedBonds.some(b => 
+                                    (b.source === sourceIdx && b.target === targetIdx) ||
+                                    (b.source === targetIdx && b.target === sourceIdx)
+                                );
+                                if (!alreadyConnected) {
+                                    parsedBonds.push({ source: sourceIdx, target: targetIdx, type: 1 });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Fallback: If no bonds were explicitly defined inside the PDB, auto-calculate via element distance heuristic
+            if (parsedBonds.length === 0 && parsedAtoms.length > 0) {
+                return { atoms: parsedAtoms, bonds: generateBondsHeuristic(parsedAtoms) };
+            }
+
+            return { atoms: parsedAtoms, bonds: parsedBonds };
+        }
+
+        // Heuristics to build bonds based on covalent distance thresholds
+        function generateBondsHeuristic(atoms) {
+            const calculatedBonds = [];
+            const totalAtoms = atoms.length;
+
+            for (let i = 0; i < totalAtoms; i++) {
+                const a1 = atoms[i];
+                const r1 = (elementConfigs[a1.symbol] || elementConfigs._D).covRadius;
+
+                for (let j = i + 1; j < totalAtoms; j++) {
+                    const a2 = atoms[j];
+                    const r2 = (elementConfigs[a2.symbol] || elementConfigs._D).covRadius;
+
+                    const dx = a1.x - a2.x;
+                    const dy = a1.y - a2.y;
+                    const dz = a1.z - a2.z;
+                    const distance = Math.sqrt(dx*dx + dy*dy + dz*dz);
+
+                    const maxCovalentDist = r1 + r2 + 0.45; // 0.45 Å tolerance
+                    const minCovalentDist = 0.4;
+
+                    if (distance >= minCovalentDist && distance <= maxCovalentDist) {
+                        calculatedBonds.push({ source: i, target: j, type: 1 });
+                    }
+                }
+            }
+            return calculatedBonds;
+        }
+
+        // --- STREAMING_CHUNK:Implementing 3D mesh building algorithms... ---
+        // Main function to rebuild molecular graphics on current settings
+        function build3DModel() {
+            if (!currentAtoms || currentAtoms.length === 0) return;
+
+            // Clear previous model parts
+            while (moleculeGroup.children.length > 0) {
+                const obj = moleculeGroup.children[0];
+                moleculeGroup.remove(obj);
+            }
+
+            const visibleAtomsMap = {}; // Tracks atoms actually rendered (e.g. skips H if requested)
+            const elementsPresent = new Set();
+
+            currentAtoms.forEach(atom => {
+                const isHydrogen = atom.symbol === 'H';
+                if (!showHydrogens && isHydrogen) return; // Skip hydrogen atoms
+
+                visibleAtomsMap[atom.id] = atom;
+                elementsPresent.add(atom.symbol);
+
+                const config = elementConfigs[atom.symbol] || elementConfigs._D;
+                const radius = getVisualRadius(atom.symbol);
+
+                // Build Sphere geometry
+                // Using 32/32 segments for high-fidelity round surfaces
+                const sphereGeom = new THREE.SphereGeometry(radius, 32, 32);
+                let sphereMat;
+
+                if (currentStyle === 'surface') {
+                    // Glass envelope style: Highly glossy, translucent refractive shell
+                    sphereMat = new THREE.MeshPhysicalMaterial({
+                        color: config.color,
+                        roughness: 0.12,
+                        metalness: 0.1,
+                        transmission: 0.85, // Highly translucent
+                        opacity: 0.9,
+                        transparent: true,
+                        side: THREE.DoubleSide,
+                        clearcoat: 1.0,
+                        clearcoatRoughness: 0.1,
+                        depthWrite: false // Prevents inner sphere intersection rendering errors
+                    });
+                } else {
+                    // Solid Opaque standard material
+                    sphereMat = new THREE.MeshPhysicalMaterial({
+                        color: config.color,
+                        roughness: 0.2,
+                        metalness: 0.05,
+                        clearcoat: 0.4,
+                        clearcoatRoughness: 0.1
+                    });
+                }
+
+                const mesh = new THREE.Mesh(sphereGeom, sphereMat);
+                mesh.position.set(atom.x, atom.y, atom.z);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                moleculeGroup.add(mesh);
+            });
+
+            // Second pass: Render bonds
+            if (currentStyle !== 'spacefill') {
+                const bondRadius = currentStyle === 'stick' ? 0.25 : 0.13;
+                
+                currentBonds.forEach(bond => {
+                    const atom1 = visibleAtomsMap[bond.source];
+                    const atom2 = visibleAtomsMap[bond.target];
+
+                    // Only construct bonds if both endpoint atoms are visible
+                    if (atom1 && atom2) {
+                        const p1 = new THREE.Vector3(atom1.x, atom1.y, atom1.z);
+                        const p2 = new THREE.Vector3(atom2.x, atom2.y, atom2.z);
+
+                        // If "surface" mode is selected, render a very thin wire skeletal model underneath the cloud
+                        const activeRadius = (currentStyle === 'surface') ? 0.05 : bondRadius;
+
+                        renderBond(p1, p2, activeRadius, atom1.symbol, atom2.symbol, bond.type);
+                    }
+                });
+            }
+
+            // Adjust elements color legend display
+            buildLegend(elementsPresent);
+
+            // Center camera viewport smoothly
+            autoCenterCamera();
+            
+            // Update counts indicators
+            updateAtomBondStats();
+        }
+
+        // Returns customized scaling of atom spheres depending on representation style
+        function getVisualRadius(symbol) {
+            const config = elementConfigs[symbol] || elementConfigs._D;
+            if (currentStyle === 'spacefill') {
+                return config.vdwRadius * 0.9;
+            } else if (currentStyle === 'surface') {
+                return config.vdwRadius * 1.25; // Create larger molecular boundary envelope
+            } else if (currentStyle === 'stick') {
+                return 0.28; // Uniform joints for stick representation
+            } else {
+                // Ball & Stick style
+                return config.covRadius * 0.45;
+            }
+        }
+
+        // Renders beautiful cylindrical bonds (handles double/triple parallel offsets)
+        function renderBond(p1, p2, radius, symbolA, symbolB, order) {
+            const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+            const configA = elementConfigs[symbolA] || elementConfigs._D;
+            const configB = elementConfigs[symbolB] || elementConfigs._D;
+
+            // Bond Material Settings
+            const matA = new THREE.MeshPhysicalMaterial({
+                color: configA.color,
+                roughness: 0.25,
+                metalness: 0.1,
+                clearcoat: 0.3
+            });
+            const matB = new THREE.MeshPhysicalMaterial({
+                color: configB.color,
+                roughness: 0.25,
+                metalness: 0.1,
+                clearcoat: 0.3
+            });
+
+            if (order <= 1) {
+                // Standard single bond: split colors exactly at center of bond
+                createCylinder(p1, mid, radius, matA);
+                createCylinder(mid, p2, radius, matB);
+            } else if (order === 2) {
+                // Double Bond: Render two parallel offset cylinders
+                const offset = calculateOffset(p1, p2, radius * 1.5);
+                
+                const p1A = p1.clone().add(offset);
+                const p1B = p1.clone().sub(offset);
+                const p2A = p2.clone().add(offset);
+                const p2B = p2.clone().sub(offset);
+
+                const midA = mid.clone().add(offset);
+                const midB = mid.clone().sub(offset);
+
+                createCylinder(p1A, midA, radius * 0.85, matA);
+                createCylinder(midA, p2A, radius * 0.85, matB);
+
+                createCylinder(p1B, midB, radius * 0.85, matA);
+                createCylinder(midB, p2B, radius * 0.85, matB);
+            } else {
+                // Triple Bond: One central cylinder, two side parallel offset cylinders
+                const offset = calculateOffset(p1, p2, radius * 2.2);
+                
+                // Central Cylinders
+                createCylinder(p1, mid, radius * 0.75, matA);
+                createCylinder(mid, p2, radius * 0.75, matB);
+
+                // Offset A
+                const p1A = p1.clone().add(offset);
+                const p2A = p2.clone().add(offset);
+                const midA = mid.clone().add(offset);
+                createCylinder(p1A, midA, radius * 0.7, matA);
+                createCylinder(midA, p2A, radius * 0.7, matB);
+
+                // Offset B
+                const p1B = p1.clone().sub(offset);
+                const p2B = p2.clone().sub(offset);
+                const midB = mid.clone().sub(offset);
+                createCylinder(p1B, midB, radius * 0.7, matA);
+                createCylinder(midB, p2B, radius * 0.7, matB);
+            }
+        }
+
+        // Helper: Builds a precise 3D cylinder stretched and aligned between two vector coordinate coordinates
+        function createCylinder(startPoint, endPoint, radius, material) {
+            const direction = new THREE.Vector3().subVectors(endPoint, startPoint);
+            const height = direction.length();
+            
+            const cylinderGeom = new THREE.CylinderGeometry(radius, radius, height, 12);
+            // Translate origin to base of cylinder, rotate around axis, alignment mapping
+            cylinderGeom.translate(0, height / 2, 0);
+            cylinderGeom.rotateX(Math.PI / 2);
+
+            const cylinderMesh = new THREE.Mesh(cylinderGeom, material);
+            cylinderMesh.position.copy(startPoint);
+            cylinderMesh.lookAt(endPoint);
+            cylinderMesh.castShadow = true;
+            cylinderMesh.receiveShadow = true;
+
+            moleculeGroup.add(cylinderMesh);
+        }
+
+        // Utility: Find an orthogonal direction vector relative to a line path to shift bond cylinder positions
+        function calculateOffset(p1, p2, distance) {
+            const bondDirection = new THREE.Vector3().subVectors(p2, p1).normalize();
+            let randomVec = new THREE.Vector3(0, 1, 0);
+            if (Math.abs(bondDirection.dot(randomVec)) > 0.95) {
+                randomVec.set(1, 0, 0); // Handle boundary parallel conflicts
+            }
+            const offsetVec = new THREE.Vector3().crossVectors(bondDirection, randomVec).normalize();
+            return offsetVec.multiplyScalar(distance);
+        }
+
+        // Automatically frames the molecule inside the current browser size
+        function autoCenterCamera() {
+            if (!currentAtoms || currentAtoms.length === 0) return;
+
+            const boundingBox = new THREE.Box3();
+            currentAtoms.forEach(atom => {
+                const isHydrogen = atom.symbol === 'H';
+                if (!showHydrogens && isHydrogen) return;
+                boundingBox.expandByPoint(new THREE.Vector3(atom.x, atom.y, atom.z));
+            });
+
+            const center = new THREE.Vector3();
+            boundingBox.getCenter(center);
+
+            // Re-offset geometry center so molecule pivots around local coordinate origin (0, 0, 0)
+            moleculeGroup.children.forEach(mesh => {
+                mesh.position.sub(center);
+            });
+
+            // Adjust current atoms coordinates values for export formats consistency
+            currentAtoms.forEach(atom => {
+                atom.x -= center.x;
+                atom.y -= center.y;
+                atom.z -= center.z;
+            });
+
+            // Re-calculate framed size
+            boundingBox.getCenter(center); // Should equal (0,0,0) now
+            const sizeVec = new THREE.Vector3();
+            boundingBox.getSize(sizeVec);
+            const maxDimension = Math.max(sizeVec.x, sizeVec.y, sizeVec.z);
+
+            // Standard fit-framing distance formulas
+            const targetDistance = (maxDimension / 2) / Math.tan((camera.fov * Math.PI) / 360) * 1.5;
+            
+            // Move camera safely back
+            controls.target.set(0, 0, 0);
+            camera.position.set(0, 0, isNaN(targetDistance) ? 10 : Math.max(targetDistance, 5));
+            controls.update();
+        }
+
+        // --- STREAMING_CHUNK:Connecting with Chemical Informatics Web Service APIs... ---
+        // Main function to trigger compound lookup and coordinates translation
+        async function loadMoleculeFromSMILES(smiles) {
+            if (!smiles || smiles.trim() === "") {
+                showToast("Please enter a valid SMILES structure", "warning");
+                return;
+            }
+
+            setLoading(true, "Searching compound data...", "Consulting PubChem servers to resolve smiles...");
+
+            const encodedSMILES = encodeURIComponent(smiles.trim());
+
+            try {
+                // Phase 1: Lookup compound basic catalog properties using PUG-REST API
+                const propertiesUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/${encodedSMILES}/property/MolecularFormula,MolecularWeight,IUPACName,Title/JSON`;
+                const propResponse = await fetch(propertiesUrl);
+
+                if (!propResponse.ok) {
+                    throw new Error("Compound not identified in catalog");
+                }
+
+                const propJson = await propResponse.json();
+                const propertyTable = propJson.PropertyTable.Properties[0];
+                const cid = propertyTable.CID;
+
+                updateCompoundInfo(
+                    propertyTable.Title || "Unknown Molecule",
+                    propertyTable.MolecularFormula,
+                    propertyTable.MolecularWeight,
+                    propertyTable.IUPACName || "N/A",
+                    cid
+                );
+
+                // Phase 2: Fetch 3D SDF conformer from database via CID
+                setLoading(true, "Retrieving 3D Coordinates...", "Downloading fully relaxed conformer spatial coordinates...");
+                const sdfUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/SDF?record_type=3d`;
+                const sdfResponse = await fetch(sdfUrl);
+
+                if (!sdfResponse.ok) {
+                    throw new Error("Conformer missing from registry");
+                }
+
+                const sdfText = await sdfResponse.text();
+                loadedSdfRaw = sdfText; // Keep raw copy
+
+                // Parse and draw
+                const parsed = parseSDF(sdfText);
+                currentAtoms = parsed.atoms;
+                currentBonds = parsed.bonds;
+                currentModelName = propertyTable.Title || "compound";
+
+                build3DModel();
+                showToast(`Loaded ${currentModelName} successfully!`, "success");
+
+            } catch (err) {
+                console.warn(err);
+                showToast("Could not find 3D conformer. Attempting backup server...", "info");
+                await tryBackupResolver(smiles);
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        // Secondary fallback to NIH Chemical Identifier Resolver (CIR) in case of rare PubChem server timeouts
+        async function tryBackupResolver(smiles) {
+            setLoading(true, "Contacting backup server...", "Generating relaxed structural coordinates from CIR clusters...");
+            const encodedSMILES = encodeURIComponent(smiles.trim());
+            const backupSdfUrl = `https://cactus.nci.nih.gov/chemical/structure/${encodedSMILES}/file?format=sdf&get3d=true`;
+
+            try {
+                const response = await fetch(backupSdfUrl);
+                if (!response.ok) throw new Error("Fallback failed");
+                const sdfText = await response.text();
+                loadedSdfRaw = sdfText;
+
+                const parsed = parseSDF(sdfText);
+                currentAtoms = parsed.atoms;
+                currentBonds = parsed.bonds;
+                currentModelName = "Resolved Molecule";
+
+                // Estimate molecular attributes local calculation
+                updateCompoundInfo(
+                    "Resolved Model",
+                    estimateFormula(currentAtoms),
+                    estimateMolecularWeight(currentAtoms).toFixed(2),
+                    "N/A",
+                    "Local Conformer"
+                );
+
+                build3DModel();
+                showToast("Loaded molecule using NIH Backup Engine!", "success");
+            } catch (error) {
+                console.error(error);
+                showToast("SMILES structure generation failed. Verify notation or upload file.", "error");
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        // Loads custom 3D files dragged or chosen by user
+        function handleFileImport(file) {
+            const reader = new FileReader();
+            const extension = file.name.split('.').pop().toLowerCase();
+            currentModelName = file.name.split('.').slice(0, -1).join('.');
+
+            setLoading(true, "Reading Coordinate File...", `Parsing custom molecule parameters in .${extension.toUpperCase()} format...`);
+
+            reader.onload = function(event) {
+                try {
+                    const text = event.target.result;
+                    loadedSdfRaw = text; // Backup upload file source
+                    let parsed;
+
+                    if (extension === 'sdf') {
+                        parsed = parseSDF(text);
+                    } else if (extension === 'pdb') {
+                        parsed = parsePDB(text);
+                    } else {
+                        throw new Error("Format unsupported");
+                    }
+
+                    currentAtoms = parsed.atoms;
+                    currentBonds = parsed.bonds;
+
+                    updateCompoundInfo(
+                        currentModelName,
+                        estimateFormula(currentAtoms),
+                        estimateMolecularWeight(currentAtoms).toFixed(2),
+                        "Local File Upload",
+                        "N/A"
+                    );
+
+                    build3DModel();
+                    showToast(`Successfully parsed ${file.name}`, "success");
+                } catch (err) {
+                    console.error(err);
+                    showToast(`Import error: Make sure file has valid atom lines`, "error");
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            reader.readAsText(file);
+        }
+
+        // Estimate atomic symbols grouping
+        function estimateFormula(atoms) {
+            const counts = {};
+            atoms.forEach(a => counts[a.symbol] = (counts[a.symbol] || 0) + 1);
+            
+            // Format organic compound sequence representation: Carbon first, then Hydrogen, then alphabetically
+            let formula = "";
+            if (counts.C) {
+                formula += `C${counts.C > 1 ? counts.C : ''}`;
+                delete counts.C;
+            }
+            if (counts.H) {
+                formula += `H${counts.H > 1 ? counts.H : ''}`;
+                delete counts.H;
+            }
+            Object.keys(counts).sort().forEach(sym => {
+                formula += `${sym}${counts[sym] > 1 ? counts[sym] : ''}`;
+            });
+            return formula || "N/A";
+        }
+
+        // Rough mass weight calculation table
+        const atomicWeights = { H:1.008, C:12.011, N:14.007, O:15.999, F:18.998, Cl:35.45, Br:79.904, I:126.904, P:30.974, S:32.06 };
+        function estimateMolecularWeight(atoms) {
+            let total = 0;
+            atoms.forEach(a => {
+                total += (atomicWeights[a.symbol] || 16.0);
+            });
+            return total;
+        }
+
+        // Exports complete layout scene as standard 3D file formats (.glb)
+        function exportToGLB() {
+            if (!moleculeGroup || moleculeGroup.children.length === 0) {
+                showToast("No active molecule present to export", "warning");
+                return;
+            }
+
+            showToast("Generating GLB 3D representation...", "info");
+
+            const ExporterClass = THREE.GLTFExporter || window.GLTFExporter;
+            if (!ExporterClass) {
+                showToast("GLB Exporter library is still loading. Please try again.", "warning");
+                return;
+            }
+
+            try {
+                // Clone the molecule group
+                const exportGroup = moleculeGroup.clone();
+                
+                // Map materials to standard, universally-supported MeshStandardMaterial parameters
+                // This resolves issues where WebGL-specific MeshPhysicalMaterial transmission attributes trigger errors during exporter serialization
+                exportGroup.traverse((child) => {
+                    if (child.isMesh && child.material) {
+                        const oldMat = child.material;
+                        child.material = new THREE.MeshStandardMaterial({
+                            color: oldMat.color,
+                            roughness: oldMat.roughness !== undefined ? oldMat.roughness : 0.4,
+                            metalness: oldMat.metalness !== undefined ? oldMat.metalness : 0.1,
+                            opacity: oldMat.opacity !== undefined ? oldMat.opacity : 1.0,
+                            transparent: oldMat.transparent || false,
+                            side: THREE.DoubleSide
+                        });
+                    }
+                });
+
+                // Crucial step: Explicitly force local matrices world synchronization on detached group before exporting
+                exportGroup.updateMatrixWorld(true);
+
+                const exporter = new ExporterClass();
+                const options = { binary: true };
+
+                // Handle version-independent signatures for completed callback
+                const onDone = function(result) {
+                    let blob;
+                    if (result instanceof ArrayBuffer) {
+                        blob = new Blob([result], { type: 'application/octet-stream' });
+                        triggerDownload(blob, `${currentModelName.replace(/\s+/g, '_')}.glb`);
+                    } else {
+                        // Fallback in case options weren't respected and JSON was returned
+                        const jsonString = JSON.stringify(result, null, 2);
+                        blob = new Blob([jsonString], { type: 'application/json' });
+                        triggerDownload(blob, `${currentModelName.replace(/\s+/g, '_')}.gltf`);
+                    }
+                    showToast("Downloaded 3D GLB model successfully!", "success");
+                };
+
+                const onError = function(err) {
+                    console.error("GLTF compilation error:", err);
+                    showToast("Failed to compile GLB geometry", "error");
+                };
+
+                // Robust check: Three.js r128 uses parse(input, onDone, options)
+                // whereas modern r135+ versions use parse(input, onDone, onError, options)
+                if (exporter.parse.length === 4) {
+                    exporter.parse(exportGroup, onDone, onError, options);
+                } else {
+                    exporter.parse(exportGroup, onDone, options);
+                }
+
+            } catch (err) {
+                console.error("Export exception:", err);
+                showToast("An error occurred during GLB export", "error");
+            }
+        }
+
+        // Generates and downloads Protein Data Bank (.pdb) standard coordinate format
+        function exportToPDB() {
+            if (!currentAtoms || currentAtoms.length === 0) {
+                showToast("No active coordinates to export", "warning");
+                return;
+            }
+
+            let pdb = `HEADER    ${currentModelName.toUpperCase().padEnd(40)} GENERATED BY MOLVIEWER\n`;
+            pdb += `TITLE     ${currentModelName.toUpperCase()}\n`;
+
+            currentAtoms.forEach((atom, i) => {
+                const idx = (i + 1).toString().padStart(5);
+                const name = atom.symbol.padEnd(3).substring(0, 3);
+                const resName = "UNK";
+                const chainId = "A";
+                const resSeq = "1".padStart(4);
+                
+                const x = atom.x.toFixed(3).padStart(8);
+                const y = atom.y.toFixed(3).padStart(8);
+                const z = atom.z.toFixed(3).padStart(8);
+                const occupancy = "1.00".padStart(6);
+                const tempFactor = "20.00".padStart(6);
+                const element = atom.symbol.toUpperCase().padStart(2);
+
+                pdb += `HETATM${idx}  ${name} ${resName} ${chainId}${resSeq}    ${x}${y}${z}${occupancy}${tempFactor}          ${element}\n`;
+            });
+
+            // Bonds Connection Records
+            currentBonds.forEach(bond => {
+                const a1 = (bond.source + 1).toString().padStart(5);
+                const a2 = (bond.target + 1).toString().padStart(5);
+                pdb += `CONECT${a1}${a2}\n`;
+            });
+
+            pdb += "END\n";
+
+            const blob = new Blob([pdb], { type: 'text/plain;charset=utf-8' });
+            triggerDownload(blob, `${currentModelName.replace(/\s+/g, '_')}.pdb`);
+            showToast("Downloaded PDB file!", "success");
+        }
+
+        // Downloads parsed Structure-Data File (.sdf) representation
+        function exportToSDF() {
+            if (!currentAtoms || currentAtoms.length === 0) {
+                showToast("No active molecule coordinates", "warning");
+                return;
+            }
+
+            let sdf = `${currentModelName}\n  MOLVIEW  3D CONFORMER\n\n`;
+            
+            // Counts Line
+            const numAtoms = currentAtoms.length.toString().padStart(3);
+            const numBonds = currentBonds.length.toString().padStart(3);
+            sdf += `${numAtoms}${numBonds}  0  0  0  0  0  0  0  0999 V2000\n`;
+
+            // Atoms Block
+            currentAtoms.forEach(atom => {
+                const x = atom.x.toFixed(4).padStart(10);
+                const y = atom.y.toFixed(4).padStart(10);
+                const z = atom.z.toFixed(4).padStart(10);
+                const symbol = atom.symbol.padEnd(3);
+                sdf += `${x}${y}${z} ${symbol} 0  0  0  0  0  0  0  0  0  0  0  0\n`;
+            });
+
+            // Bonds Block
+            currentBonds.forEach(bond => {
+                const a1 = (bond.source + 1).toString().padStart(3);
+                const a2 = (bond.target + 1).toString().padStart(3);
+                const type = bond.type.toString().padStart(3);
+                sdf += `${a1}${a2}${type}  0  0  0  0\n`;
+            });
+
+            sdf += "M  END\n$$$$\n";
+
+            const blob = new Blob([sdf], { type: 'text/plain;charset=utf-8' });
+            triggerDownload(blob, `${currentModelName.replace(/\s+/g, '_')}.sdf`);
+            showToast("Downloaded SDF file!", "success");
+        }
+
+        // Handles browser direct files triggers
+        function triggerDownload(blob, filename) {
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(link.href);
+        }
+
+        // --- STREAMING_CHUNK:Structuring User Interfaces & Event binds... ---
+        // Setup control panels, drop zones, form listeners
+        function setupInteractions() {
+            // Drag and Drop implementation
+            const dropzone = document.getElementById('dropzone');
+            const fileInput = document.getElementById('file-input');
+
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files.length > 0) handleFileImport(e.target.files[0]);
+            });
+
+            dropzone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropzone.classList.add('border-blue-500', 'bg-slate-950/90');
+            });
+
+            dropzone.addEventListener('dragleave', () => {
+                dropzone.classList.remove('border-blue-500', 'bg-slate-950/90');
+            });
+
+            dropzone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropzone.classList.remove('border-blue-500', 'bg-slate-950/90');
+                if (e.dataTransfer.files.length > 0) {
+                    handleFileImport(e.dataTransfer.files[0]);
+                }
+            });
+
+            // Support 'Enter' key inside textbox
+            document.getElementById('smiles-input').addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    generateFromSMILES();
+                }
+            });
+        }
+
+        // Instantly maps defined SMILES inputs
+        function loadPreset(smiles, name) {
+            document.getElementById('smiles-input').value = smiles;
+            currentModelName = name;
+            loadMoleculeFromSMILES(smiles);
+        }
+
+        // Resolves inputted SMILES string
+        function generateFromSMILES() {
+            const input = document.getElementById('smiles-input').value.trim();
+            loadMoleculeFromSMILES(input);
+        }
+
+        function clearSmilesInput() {
+            document.getElementById('smiles-input').value = "";
+            document.getElementById('smiles-input').focus();
+        }
+
+        // Toggle representation dynamic switch
+        function setRepresentationStyle(style) {
+            // Highlight selector style
+            ['ballstick', 'spacefill', 'surface', 'stick'].forEach(s => {
+                const btn = document.getElementById(`style-${s}`);
+                if (!btn) return;
+                if (s === style) {
+                    btn.classList.add('border-blue-500/80', 'bg-slate-950/80');
+                    btn.classList.remove('border-slate-800', 'bg-slate-950/40');
+                    btn.querySelector('span:first-child').className = 'p-1.5 bg-blue-500/10 rounded-lg w-fit text-blue-400';
+                    btn.querySelector('span:last-child').className = 'text-xs font-bold text-slate-200';
+                } else {
+                    btn.classList.remove('border-blue-500/80', 'bg-slate-950/80');
+                    btn.classList.add('border-slate-800', 'bg-slate-950/40');
+                    btn.querySelector('span:first-child').className = 'p-1.5 bg-slate-800 rounded-lg w-fit text-slate-400';
+                    btn.querySelector('span:last-child').className = 'text-xs font-bold text-slate-400';
+                }
+            });
+
+            currentStyle = style;
+            build3DModel();
+            showToast(`Style set to: ${style.toUpperCase()}`, "info");
+        }
+
+        // Spin Controls
+        function toggleSpin() {
+            isSpinning = !isSpinning;
+            const icon = document.getElementById('spin-icon');
+            const status = document.getElementById('spin-status');
+            
+            if (isSpinning) {
+                icon.classList.add('animate-spin');
+                status.textContent = "ON";
+                status.className = "text-blue-400";
+            } else {
+                icon.classList.remove('animate-spin');
+                status.textContent = "OFF";
+                status.className = "text-slate-400";
+            }
+        }
+
+        // Hydrogens display toggles
+        function toggleHydrogens() {
+            showHydrogens = !showHydrogens;
+            const status = document.getElementById('h-status');
+            const icon = document.getElementById('h-icon');
+
+            if (showHydrogens) {
+                status.textContent = "SHOW";
+                status.className = "text-blue-400";
+                icon.className = "fa-solid fa-circle-dot text-blue-400";
+            } else {
+                status.textContent = "HIDE";
+                status.className = "text-slate-400";
+                icon.className = "fa-regular fa-circle text-slate-400";
+            }
+            build3DModel();
+        }
+
+        // Sync molecule structural properties info panel
+        function updateCompoundInfo(name, formula, weight, iupac, cid) {
+            document.getElementById('prop-name').textContent = name;
+            document.getElementById('prop-formula').textContent = formula;
+            document.getElementById('prop-weight').textContent = isNaN(weight) ? weight : `${weight} g/mol`;
+            document.getElementById('prop-iupac').textContent = iupac;
+            document.getElementById('prop-cid').textContent = cid;
+        }
+
+        // Copies parsed values text list to Clipboard
+        function copyPropertiesToClipboard() {
+            const name = document.getElementById('prop-name').textContent;
+            const formula = document.getElementById('prop-formula').textContent;
+            const weight = document.getElementById('prop-weight').textContent;
+            const iupac = document.getElementById('prop-iupac').textContent;
+            const cid = document.getElementById('prop-cid').textContent;
+
+            const textToCopy = `Compound: ${name}\nFormula: ${formula}\nMolecular Weight: ${weight}\nIUPAC: ${iupac}\nPubChem CID: ${cid}`;
+            
+            // Clipboard standard fallback compatible with sandbox iframe restrictions
+            const tempTextarea = document.createElement('textarea');
+            tempTextarea.value = textToCopy;
+            document.body.appendChild(tempTextarea);
+            tempTextarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempTextarea);
+
+            showToast("Molecular properties copied to clipboard!", "success");
+        }
+
+        // Dynamically populates standard visual legends
+        function buildLegend(elementsSet) {
+            const grid = document.getElementById('legend-grid');
+            grid.innerHTML = "";
+
+            elementsSet.forEach(symbol => {
+                const config = elementConfigs[symbol] || elementConfigs._D;
+                const rgbHex = `#${config.color.toString(16).padStart(6, '0')}`;
+
+                const pill = document.createElement('div');
+                pill.className = "flex items-center gap-2";
+                pill.innerHTML = `
+                    <span class="w-3 h-3 rounded-full shadow-inner inline-block" style="background-color: ${rgbHex}"></span>
+                    <span>${config.name} <span class="text-slate-500 font-mono">(${symbol})</span></span>
+                `;
+                grid.appendChild(pill);
+            });
+        }
+
+        function updateAtomBondStats() {
+            const visibleAtoms = currentAtoms.filter(a => showHydrogens || a.symbol !== 'H').length;
+            const visibleBonds = currentBonds.filter(b => {
+                if (showHydrogens) return true;
+                const s = currentAtoms[b.source];
+                const t = currentAtoms[b.target];
+                return s && t && s.symbol !== 'H' && t.symbol !== 'H';
+            }).length;
+
+            document.getElementById('val-atoms').textContent = visibleAtoms;
+            document.getElementById('val-bonds').textContent = visibleBonds;
+        }
+
+        // Interactive loader feedback utility
+        function setLoading(isLoading, title = "", subtitle = "") {
+            const overlay = document.getElementById('loader-overlay');
+            if (isLoading) {
+                document.getElementById('loader-title').textContent = title;
+                document.getElementById('loader-subtitle').textContent = subtitle;
+                overlay.classList.remove('hidden');
+            } else {
+                overlay.classList.add('hidden');
+            }
+        }
+
+        // Beautiful Toast notification manager
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            // Toast color variants
+            let bg, border, icon;
+            if (type === 'success') {
+                bg = 'bg-emerald-950/90'; border = 'border-emerald-500/30'; icon = 'fa-circle-check text-emerald-400';
+            } else if (type === 'error') {
+                bg = 'bg-red-950/90'; border = 'border-red-500/30'; icon = 'fa-circle-exclamation text-red-400';
+            } else if (type === 'warning') {
+                bg = 'bg-amber-950/90'; border = 'border-amber-500/30'; icon = 'fa-triangle-exclamation text-amber-400';
+            } else {
+                bg = 'bg-slate-900/95'; border = 'border-slate-800'; icon = 'fa-circle-info text-blue-400';
+            }
+
+            toast.className = `${bg} border ${border} text-slate-100 text-xs px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 transition-all duration-300 transform translate-y-2 pointer-events-auto`;
+            toast.innerHTML = `
+                <i class="fa-solid ${icon} text-sm shrink-0"></i>
+                <span class="font-medium">${message}</span>
+                <button class="ml-auto text-slate-500 hover:text-slate-300 shrink-0" onclick="this.parentElement.remove()">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            `;
+
+            container.appendChild(toast);
+            
+            // Slide in animation delay
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2');
+            }, 10);
+
+            // Auto-remove after 4.5 seconds
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-1');
+                setTimeout(() => toast.remove(), 300);
+            }, 4500);
+        }
+    </script>
+</body>
+</html>
